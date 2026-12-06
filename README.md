@@ -29,7 +29,29 @@ Each app gets a small bridge that runs *inside* it, reports what's playing, and 
 
 The plugin's server only listens on 127.0.0.1 (port 47911) and refuses browser connections from any site other than the extension and Spotify. If another program already uses that port, the plugin logs an error and the bridges can't connect.
 
-## Setup
+## Install from a release (no build tools)
+
+Needs Windows 10/11, Stream Deck 7.1+ and a Stream Deck + (or + XL). Download these from the [latest release](https://github.com/gtun/youTubeMusicStreamDeckControl/releases/latest):
+
+| File | What it is |
+|---|---|
+| `com.gtun.nowplaying.streamDeckPlugin` | the Stream Deck plugin |
+| `youtube-music-bridge-extension.zip` | the YouTube Music bridge (Chrome/Edge extension) |
+| `streamdeck-bridge.js` | the Spotify bridge (Spicetify extension) |
+
+1. **Plugin:** double-click `com.gtun.nowplaying.streamDeckPlugin`. Then drag **Now Playing Radio → Now Playing** onto a dial.
+2. **YouTube Music:** unzip `youtube-music-bridge-extension.zip` into a folder you'll keep (Chrome loads it from there), for example `Documents\NowPlayingRadio\chrome-extension`. Then in `chrome://extensions` (or `edge://extensions`): turn on **Developer mode** → **Load unpacked** → pick that folder. Reload YouTube Music.
+3. **Spotify:** set up the spotify.com version of Spotify and Spicetify as in [Spotify (Spicetify)](#spotify-spicetify) steps 1–3, then in PowerShell, from the folder you downloaded `streamdeck-bridge.js` to:
+   ```powershell
+   Copy-Item streamdeck-bridge.js "$(spicetify path userdata)\Extensions\"
+   spicetify config extensions streamdeck-bridge.js
+   spicetify apply
+   ```
+   `spicetify apply` restarts Spotify.
+
+You can set up just one of the two apps. To update later, install the new plugin file the same way; for the extension, replace the folder's contents and click the reload arrow on its card; for Spotify, copy the new `streamdeck-bridge.js` and run `spicetify apply`.
+
+## Build from source
 
 Needs:
 
@@ -64,7 +86,7 @@ Spicetify doesn't work with the **Microsoft Store** build of Spotify, so it must
 1. Uninstall Spotify from *Settings → Apps* (the Store version shows as "Spotify Music").
 2. Install the full desktop version: <https://www.spotify.com/download/windows/>. If that link sends you to the Store, use the direct installer <https://download.scdn.co/SpotifySetup.exe>. Afterwards `%APPDATA%\Spotify\Spotify.exe` should exist.
 3. Install Spicetify (PowerShell, **not** as admin): `iwr -useb https://raw.githubusercontent.com/spicetify/cli/main/install.ps1 | iex`
-4. `npm run install-bridges` again. It copies `streamdeck-bridge.js`, enables it and runs `spicetify apply` (which restarts Spotify). Later runs only re-apply when the bridge changed.
+4. From source: `npm run install-bridges` again. (From a release: see step 3 of [Install from a release](#install-from-a-release-no-build-tools).) It copies `streamdeck-bridge.js`, enables it and runs `spicetify apply` (which restarts Spotify). Later runs only re-apply when the bridge changed.
 
 After some Spotify updates you'll need `spicetify backup apply` (or `spicetify restore backup apply`) to re-apply.
 
