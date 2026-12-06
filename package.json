@@ -14,6 +14,7 @@
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "license": "MIT",
+  "repository": "github:gtun/youTubeMusicStreamDeckControl",
   "private": true,
   "type": "module",
   "dependencies": {

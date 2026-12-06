@@ -2,6 +2,12 @@
 
 One Stream Deck + dial that controls **whichever of Spotify or YouTube Music started playing most recently**:
 
+> **Unofficial, and use at your own risk.**
+>
+> - **Not affiliated** with, endorsed by or supported by Spotify, Google/YouTube or Elgato. "Spotify", "YouTube Music" and "Stream Deck" are their owners' trademarks.
+> - **Relies on app internals.** The Spotify side runs inside the Spotify desktop app through [Spicetify](https://spicetify.app), which modifies the app and uses its private APIs. The YouTube Music side drives the web app's own controls. Either can break after an app update, and Spotify's terms may not allow modified clients, so check them yourself.
+> - **Written with AI.** This project was coded with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant. It was reviewed and tested on one Windows 11 PC, not audited.
+
 | | |
 |---|---|
 | Touch screen | album art (with a small Spotify / YT Music badge), **title**, artist, elapsed time, shuffle, play/pause, repeat, track length, progress bar. Shuffle and repeat are gray when off and the app's color when on (Spotify green, YouTube Music red). Titles and artists too long to fit scroll slowly. |
@@ -19,15 +25,22 @@ Spotify desktop ──(Spicetify extension: bridges/spicetify)──┐
 YouTube Music ──(Chrome extension: bridges/chrome-extension)┘
 ```
 
-Each app gets a small bridge that runs *inside* it, reports what's playing, and carries out commands. That's what makes song radio possible: Spotify's public Web API has no song radio, but inside the Spotify app the bridge can call the same internal endpoint the right-click menu uses (`inspiredby-mix/v2/seed_to_playlist`) with the app's own login. There's no Spotify developer app or OAuth. YouTube Music's Start mix is the `RDAMVM<videoId>` radio queue, opened by in-app navigation (falling back to loading the mix URL).
+Each app gets a small bridge that runs *inside* it, reports what's playing, and carries out commands. That's what makes song radio possible: Spotify's public Web API has no song radio, but inside the Spotify app the bridge can call the same internal endpoint the right-click menu uses (`inspiredby-mix/v2/seed_to_playlist`) with the app's own login. There's no Spotify developer app or OAuth. For YouTube Music's Start mix, the bridge presses the real **Start mix** item in the song's ⋮ menu (found by its `RDAMVM<videoId>` mix link, so any UI language works), and falls back to loading the mix URL if the menu isn't there.
 
-The plugin's server only listens on 127.0.0.1 and refuses browser connections from any site other than the extension and Spotify.
+The plugin's server only listens on 127.0.0.1 (port 47911) and refuses browser connections from any site other than the extension and Spotify. If another program already uses that port, the plugin logs an error and the bridges can't connect.
 
 ## Setup
 
-Needs Node 20+ in WSL or Windows, Stream Deck 7.1+, a Stream Deck + (or + XL).
+Needs:
+
+- **Windows 10/11** (the install scripts are Windows-only; they run from Windows or WSL). The plugin itself may work on macOS but hasn't been tested there.
+- **Stream Deck 7.1+** and a **Stream Deck +** (or + XL): the action uses the dial and touch strip.
+- **Node.js 20+** and **git**, to build from source.
+- **Chrome or Edge** for YouTube Music, and the **Spotify desktop app** (spotify.com version) for Spotify. You can set up either one alone.
 
 ```bash
+git clone https://github.com/gtun/youTubeMusicStreamDeckControl.git
+cd youTubeMusicStreamDeckControl
 npm install
 npm run install-windows     # build + copy the plugin into Stream Deck
 npm run install-bridges     # copy the Chrome extension; install the Spicetify bridge if Spicetify exists
@@ -35,10 +48,14 @@ npm run install-bridges     # copy the Chrome extension; install the Spicetify b
 
 The first time, quit Stream Deck from its tray icon and reopen it so it finds the new plugin. Then drag **Now Playing Radio → Now Playing** onto a dial.
 
-### YouTube Music (Chrome, tab or installed app)
+### YouTube Music (Chrome or Edge, tab or installed app)
 
-1. `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose `%LOCALAPPDATA%\NowPlayingRadio\chrome-extension` (the installer prints the path).
-2. Reload YouTube Music. The installed-app window uses the same extension.
+1. `chrome://extensions` (or `edge://extensions`) → turn on **Developer mode** → **Load unpacked** → choose `%LOCALAPPDATA%\NowPlayingRadio\chrome-extension` (the installer prints the path).
+2. Reload YouTube Music. An installed YouTube Music app window uses the same extension.
+
+After updating (`npm run install-bridges`), click the reload arrow on the extension's card. Open YouTube Music windows pick up the new version by themselves; no page reload needed.
+
+Casting YouTube Music to a Google Cast speaker works: the dial follows the speaker's play state and time.
 
 ### Spotify (Spicetify)
 
@@ -47,7 +64,7 @@ Spicetify doesn't work with the **Microsoft Store** build of Spotify, so it must
 1. Uninstall Spotify from *Settings → Apps* (the Store version shows as "Spotify Music").
 2. Install the full desktop version: <https://www.spotify.com/download/windows/>. If that link sends you to the Store, use the direct installer <https://download.scdn.co/SpotifySetup.exe>. Afterwards `%APPDATA%\Spotify\Spotify.exe` should exist.
 3. Install Spicetify (PowerShell, **not** as admin): `iwr -useb https://raw.githubusercontent.com/spicetify/cli/main/install.ps1 | iex`
-4. `npm run install-bridges` again. It copies `streamdeck-bridge.js`, enables it and runs `spicetify apply`.
+4. `npm run install-bridges` again. It copies `streamdeck-bridge.js`, enables it and runs `spicetify apply` (which restarts Spotify). Later runs only re-apply when the bridge changed.
 
 After some Spotify updates you'll need `spicetify backup apply` (or `spicetify restore backup apply`) to re-apply.
 
@@ -78,5 +95,8 @@ The CLI talks to the running plugin like the dial does. Without `--player` it ta
 
 - Both bridges rely on app internals (Spotify's private radio endpoint and Spicetify's `Platform.PlayerAPI`, YouTube Music's player API and in-app navigation). An app update can break them; the dial then shows "Couldn't start radio/mix" and the Stream Deck alert.
 - YouTube Music volume uses the app's own slider numbers (what YouTube Music shows), not the player's internal level.
-- Casting YouTube Music works: play state, time and play/pause follow the speaker.
 - Podcasts/episodes on Spotify have no song radio.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
