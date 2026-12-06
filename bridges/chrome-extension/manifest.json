@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "YouTube Music → Stream Deck",
-	"version": "1.2.1",
+	"version": "1.4.0",
 	"description": "Connects YouTube Music to the Now Playing Radio Stream Deck plugin: now playing, play/pause, volume, Start mix.",
 	"background": {
 		"service_worker": "background.js"

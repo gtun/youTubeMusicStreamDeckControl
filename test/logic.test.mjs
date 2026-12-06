@@ -8,6 +8,14 @@ import {
 	diff,
 	feedback,
 	formatTime,
+	marquee,
+	MARQUEE_PAUSE_MS,
+	MARQUEE_STEP_MS,
+	SONG_BOX,
+	ARTIST_BOX,
+	shuffleIcon,
+	repeatIcon,
+	textWidth,
 	originAllowed,
 	PlayerHub,
 	sanitizeState,
@@ -248,4 +256,36 @@ test("bridge server: hello, state, command round trip, disconnect", async () => 
 	assert.equal(hub.active(), undefined);
 	assert.deepEqual(await server.send(p.id, { command: "playPause" }), { ok: false, error: "not connected" });
 	await server.close();
+});
+
+test("marquee: short text stays put; long text pauses, scrolls one character at a time, and wraps", () => {
+	assert.equal(marquee("I for You", SONG_BOX, 99_999), "I for You");
+	const long = "Kick Back (TV Size Version) - Chainsaw Man Opening";
+	assert.ok(textWidth(long, SONG_BOX.size, SONG_BOX.bold) > SONG_BOX.width);
+	assert.ok(marquee(long, SONG_BOX, 0).startsWith("Kick Back"));
+	assert.ok(marquee(long, SONG_BOX, MARQUEE_PAUSE_MS - 1).startsWith("Kick Back"), "holds still during the pause");
+	assert.ok(marquee(long, SONG_BOX, MARQUEE_PAUSE_MS).startsWith("ick Back"));
+	assert.ok(marquee(long, SONG_BOX, MARQUEE_PAUSE_MS + MARQUEE_STEP_MS).startsWith("ck Back"));
+	// After a full pass it's back at the start, with the gap in between.
+	const n = Array.from(long + "     ").length;
+	const cycle = MARQUEE_PAUSE_MS + n * MARQUEE_STEP_MS;
+	assert.ok(marquee(long, SONG_BOX, cycle + 10).startsWith("Kick Back"));
+	assert.ok(marquee(long, SONG_BOX, MARQUEE_PAUSE_MS + (n - 6) * MARQUEE_STEP_MS).includes("     Kick"), "wraps around with a gap");
+});
+
+test("marquee: Japanese titles count as wide, and surrogate pairs aren't split", () => {
+	// 9 CJK characters at 16px bold is ~155px, wider than the 136px box.
+	assert.notEqual(marquee("残響散歌残響散歌残", SONG_BOX, MARQUEE_PAUSE_MS + 5 * MARQUEE_STEP_MS), "残響散歌残響散歌残");
+	assert.equal(marquee("総天然色", SONG_BOX, 10_000), "総天然色");
+	const emoji = "🎵".repeat(12);
+	for (let t = 0; t < 10_000; t += MARQUEE_STEP_MS) assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(marquee(emoji, ARTIST_BOX, t)));
+});
+
+test("shuffle/repeat use each app's accent color when on, gray when off", () => {
+	const svg = (uri) => Buffer.from(uri.split(",")[1], "base64").toString();
+	assert.match(svg(shuffleIcon("spotify", true)), /#1ed760/);
+	assert.match(svg(shuffleIcon("ytmusic", true)), /#ff0033/);
+	assert.match(svg(repeatIcon("ytmusic", "all")), /#ff0033/);
+	assert.match(svg(repeatIcon("ytmusic", "off")), /#b3b3b3/);
+	assert.match(svg(shuffleIcon("ytmusic", false)), /#b3b3b3/);
 });

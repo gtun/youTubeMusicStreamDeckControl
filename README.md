@@ -4,7 +4,7 @@ One Stream Deck + dial that controls **whichever of Spotify or YouTube Music sta
 
 | | |
 |---|---|
-| Touch screen | album art (with a small Spotify / YT Music badge), **title**, artist, elapsed time, shuffle, play/pause, repeat, track length, progress bar |
+| Touch screen | album art (with a small Spotify / YT Music badge), **title**, artist, elapsed time, shuffle, play/pause, repeat, track length, progress bar. Shuffle and repeat are gray when off and the app's color when on (Spotify green, YouTube Music red). Titles and artists too long to fit scroll slowly. |
 | Press dial / tap screen | play / pause |
 | Turn dial | volume (shows `Vol 64%` on the bar for a moment) |
 | **Hold** dial / screen | Spotify: **Go to song radio** and play it from the first track. YouTube Music: **Start mix** for the current song |
@@ -77,5 +77,6 @@ The CLI talks to the running plugin like the dial does. Without `--player` it ta
 ## Known limits
 
 - Both bridges rely on app internals (Spotify's private radio endpoint and Spicetify's `Platform.PlayerAPI`, YouTube Music's player API and in-app navigation). An app update can break them; the dial then shows "Couldn't start radio/mix" and the Stream Deck alert.
-- YouTube Music has no shuffle *mode* (its shuffle reorders the queue once), so the shuffle icon is blank there. Repeat is read from the app and works best with the English UI.
+- YouTube Music volume uses the app's own slider numbers (what YouTube Music shows), not the player's internal level.
+- Casting YouTube Music works: play state, time and play/pause follow the speaker.
 - Podcasts/episodes on Spotify have no song radio.

@@ -43,6 +43,14 @@ export class NowPlayingDial extends SingletonAction<Settings> {
 	#overlay?: { value: Overlay; until: number; playerId?: number };
 	#tick?: NodeJS.Timeout;
 	#art = new ArtCache(() => this.#drawAll());
+	/** When the current song / artist text first appeared, so each marquee starts from the beginning. */
+	#textSince = { song: { text: "", at: 0 }, artist: { text: "", at: 0 } };
+
+	#textAge(key: "song" | "artist", text: string, now: number): number {
+		const t = this.#textSince[key];
+		if (t.text !== text) this.#textSince[key] = { text, at: now };
+		return now - this.#textSince[key].at;
+	}
 
 	constructor() {
 		super();
@@ -58,7 +66,8 @@ export class NowPlayingDial extends SingletonAction<Settings> {
 	override onWillAppear(ev: WillAppearEvent<Settings>) {
 		if (!ev.action.isDial()) return;
 		this.#instances.set(ev.action.id, { action: ev.action, settings: ev.payload.settings });
-		this.#tick ??= setInterval(() => this.#drawAll(), 500);
+		// 250 ms: smooth enough for the title marquee; unchanged fields aren't resent.
+		this.#tick ??= setInterval(() => this.#drawAll(), 250);
 		this.#draw(this.#instances.get(ev.action.id)!);
 	}
 
@@ -173,13 +182,15 @@ export class NowPlayingDial extends SingletonAction<Settings> {
 
 	#draw(inst: Instance) {
 		const p: Player | undefined = hub.active();
+		const now = Date.now();
 		let overlay: Overlay | undefined;
 		const o = this.#overlay;
-		if (o && o.until > Date.now() && (o.playerId === undefined || o.playerId === p?.id)) overlay = o.value;
+		if (o && o.until > now && (o.playerId === undefined || o.playerId === p?.id)) overlay = o.value;
 		else this.#overlay = undefined;
 		const fb = feedback({
 			player: p && { source: p.source, state: p.state, positionMs: hub.position(p), art: this.#art.get(p.state.artUrl) },
 			overlay,
+			textAgeMs: p && { song: this.#textAge("song", p.state.title, now), artist: this.#textAge("artist", p.state.artist, now) },
 		});
 		const changed = diff(inst.last, fb);
 		if (!Object.keys(changed).length) return;

@@ -9,7 +9,10 @@ const svgUri = (body: string, viewBox = "0 0 24 24") =>
 
 const BLANK = svgUri("");
 const OFF = "#b3b3b3";
-const ON: Record<Source, string> = { spotify: "#1ed760", ytmusic: "#ffffff" };
+/** "On" color for shuffle/repeat: each app's own accent (Spotify green, YouTube Music red). */
+const ON: Record<Source, string> = { spotify: "#1ed760", ytmusic: "#ff0033" };
+/** Color for "Starting radio…" style messages (red would read as an error). */
+const STATUS: Record<Source, string> = { spotify: "#1ed760", ytmusic: "#ffffff" };
 
 // Lucide-style 24×24 glyphs, shrunk into the top 18px so an "on" dot fits underneath.
 const glyph = (paths: string, color: string, dot: boolean) =>
@@ -65,11 +68,58 @@ export function formatTime(ms: number): string {
 	return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
+// ── Marquee ────────────────────────────────────────────────────────────────────────────────
+// Stream Deck text items can't scroll, so long titles are shifted one character at a time.
+
+export interface TextBox {
+	width: number;
+	size: number;
+	bold: boolean;
+}
+/** Must match the "song" and "artist" items in layouts/nowplaying.json. */
+export const SONG_BOX: TextBox = { width: 136, size: 16, bold: true };
+export const ARTIST_BOX: TextBox = { width: 136, size: 14, bold: false };
+export const MARQUEE_PAUSE_MS = 2000;
+export const MARQUEE_STEP_MS = 330;
+const MARQUEE_GAP = "     ";
+
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{1f300}-\u{1faff}\u{20000}-\u{3fffd}]/u;
+
+/** Rough rendered width in px, deliberately on the high side so borderline names scroll instead of being cut. */
+export function textWidth(text: string, size: number, bold: boolean): number {
+	let em = 0;
+	for (const ch of text) {
+		if (WIDE.test(ch)) em += 1.0;
+		else if (/[MWmw@%]/.test(ch)) em += 0.86;
+		else if (/[A-Z]/.test(ch)) em += 0.68;
+		else if (/[ijlI.,:;'!|]/.test(ch)) em += 0.3;
+		else if (ch === " ") em += 0.3;
+		else if (/[ftr()\[\]\-]/.test(ch)) em += 0.4;
+		else em += 0.58;
+	}
+	return em * size * (bold ? 1.08 : 1);
+}
+
+/**
+ * The part of `text` to show `elapsedMs` after it first appeared: all of it if it fits; otherwise a
+ * window that holds still for a moment, then scrolls left and wraps around.
+ */
+export function marquee(text: string, box: TextBox, elapsedMs: number): string {
+	if (textWidth(text, box.size, box.bold) <= box.width - 2) return text;
+	const chars = Array.from(text + MARQUEE_GAP);
+	const n = chars.length;
+	const t = Math.max(0, elapsedMs) % (MARQUEE_PAUSE_MS + n * MARQUEE_STEP_MS);
+	const offset = t < MARQUEE_PAUSE_MS ? 0 : Math.floor((t - MARQUEE_PAUSE_MS) / MARQUEE_STEP_MS) + 1;
+	return chars.concat(chars).slice(offset % n, (offset % n) + n).join("");
+}
+
 export type Overlay = { kind: "volume"; volume: number } | { kind: "status"; text: string; color?: string };
 
 export interface View {
 	player?: { source: Source; state: PlayerState; positionMs: number; art: string | null };
 	overlay?: Overlay;
+	/** How long the current song / artist text has been showing, for the marquee. */
+	textAgeMs?: { song: number; artist: number };
 }
 
 export type Feedback = Record<string, string | number | { value: string; color?: string }>;
@@ -95,8 +145,8 @@ export function feedback(view: View): Feedback {
 	const fb: Feedback = {
 		art: p.art ?? PLACEHOLDER_ART,
 		badge: sourceBadge(source),
-		song: state.title || (state.artist ? "" : "—"),
-		artist: { value: state.artist, color: "#ffffff" },
+		song: marquee(state.title || (state.artist ? "" : "—"), SONG_BOX, view.textAgeMs?.song ?? 0),
+		artist: { value: marquee(state.artist, ARTIST_BOX, view.textAgeMs?.artist ?? 0), color: "#ffffff" },
 		elapsed: formatTime(p.positionMs),
 		shuffle: shuffleIcon(source, state.shuffle),
 		play: playIcon(state.isPlaying),
@@ -109,7 +159,7 @@ export function feedback(view: View): Feedback {
 		fb.duration = `${Math.round(o.volume)}%`;
 		fb.bar = Math.round((o.volume / 100) * BAR_MAX);
 	} else if (o?.kind === "status") {
-		fb.artist = { value: o.text, color: o.color ?? ON[source] };
+		fb.artist = { value: o.text, color: o.color ?? STATUS[source] };
 	}
 	return fb;
 }

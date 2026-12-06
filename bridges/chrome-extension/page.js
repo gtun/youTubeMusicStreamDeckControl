@@ -20,37 +20,50 @@
 		return pick?.src?.startsWith("https://") ? pick.src : null;
 	}
 
-	function repeatMode() {
-		const bar = document.querySelector("ytmusic-player-bar");
-		// The app keeps it in its store; fall back to the repeat button's label (English UI).
-		const fromStore = document.querySelector("ytmusic-app")?.store?.getState?.()?.queue?.repeatMode ?? bar?.repeatMode_ ?? bar?.repeatMode;
-		if (REPEAT[fromStore]) return REPEAT[fromStore];
-		const label = (bar?.querySelector(".repeat")?.getAttribute("title") || bar?.querySelector(".repeat")?.getAttribute("aria-label") || "").toLowerCase();
-		if (label.includes("one")) return "one";
-		if (label.includes("all")) return "all";
-		if (label.includes("off")) return "off";
+	const playerBar = () => document.querySelector("ytmusic-player-bar");
+
+	function repeatMode(bar) {
+		if (REPEAT[bar?.repeatMode]) return REPEAT[bar.repeatMode];
+		if (REPEAT[bar?.getAttribute?.("repeat-mode")]) return REPEAT[bar.getAttribute("repeat-mode")];
 		return null;
 	}
+
+	function volumeSliderValue(bar) {
+		const v = Number(bar?.querySelector("#volume-slider")?.value);
+		return Number.isFinite(v) ? Math.round(v) : null;
+	}
+
+	/** Casting to a speaker (Google Cast): the local <video> sits idle while the speaker plays. */
+	const isCasting = (bar) => !!bar?.castConnectionState && bar.castConnectionState !== "DISCONNECTED";
 
 	function snapshot() {
 		const p = player();
 		const v = video();
+		const bar = playerBar();
 		const md = navigator.mediaSession?.metadata;
 		const data = p?.getVideoData?.() ?? {};
-		const durS = p?.getDuration?.() || v?.duration || 0;
 		const hasTrack = !!(md?.title || data.title);
+		const casting = isCasting(bar);
+		// While casting, the player bar's progress slider follows the speaker; otherwise use the player
+		// API, whose clock is per song. (The <video> element's isn't: YouTube Music plays song after
+		// song through one continuous stream, so its currentTime keeps counting across tracks.)
+		const slider = bar?.querySelector("#progress-bar");
+		const sliderOk = casting && Number(slider?.max) > 0;
+		const posS = sliderOk ? Number(slider.value) : (p?.getCurrentTime?.() ?? v?.currentTime ?? 0);
+		const durS = sliderOk ? Number(slider.max) : p?.getDuration?.() || v?.duration || 0;
 		return {
 			title: md?.title || data.title || "",
 			artist: md?.artist || data.author || "",
 			artUrl: artUrl(md),
-			isPlaying: hasTrack && !!v && !v.paused && !v.ended,
-			// The player API's clock is per song. The <video> element's isn't: YouTube Music plays song
-			// after song through one continuous stream, so its currentTime keeps counting across tracks.
-			positionMs: Math.round((p?.getCurrentTime?.() ?? v?.currentTime ?? 0) * 1000),
+			// The player bar's own play/pause state, which is right when casting too.
+			isPlaying: hasTrack && (typeof bar?.playing === "boolean" ? bar.playing : !!v && !v.paused && !v.ended),
+			positionMs: Math.round((Number.isFinite(posS) ? posS : 0) * 1000),
 			durationMs: Number.isFinite(durS) ? Math.round(durS * 1000) : 0,
-			shuffle: null, // YouTube Music's shuffle is a one-off queue shuffle, not an on/off mode
-			repeat: repeatMode(),
-			volume: p?.isMuted?.() ? 0 : (p?.getVolume?.() ?? (v ? Math.round(v.volume * 100) : null)),
+			shuffle: typeof bar?.shuffleOn === "boolean" ? bar.shuffleOn : null,
+			repeat: repeatMode(bar),
+			// The number YouTube Music's own volume slider shows (the app maps it to the player's
+			// level through a curve, e.g. slider 50 → player 20).
+			volume: p?.isMuted?.() ? 0 : volumeSliderValue(bar) ?? p?.getVolume?.() ?? (v ? Math.round(v.volume * 100) : null),
 		};
 	}
 
@@ -125,6 +138,9 @@
 		const p = player();
 		switch (msg.command) {
 			case "playPause": {
+				// Press the player bar's own button: it controls the speaker when casting.
+				const btn = playerBar()?.querySelector("#play-pause-button");
+				if (btn) return press(btn);
 				const v = video();
 				if (!p || !v) throw new Error("player not ready");
 				if (v.paused) p.playVideo();
@@ -134,11 +150,14 @@
 			case "setVolume": {
 				if (!p) throw new Error("player not ready");
 				const vol = Math.round(Math.min(100, Math.max(0, Number(msg.volume))));
-				p.setVolume(vol);
 				if (vol > 0 && p.isMuted?.()) p.unMute();
-				// Keep YouTube Music's own volume slider in step.
-				const slider = document.querySelector("ytmusic-player-bar #volume-slider");
-				if (slider) slider.value = vol;
+				// Move YouTube Music's own slider so the app applies its volume curve (and, when
+				// casting, the speaker's volume follows the slider like it does for a mouse drag).
+				const slider = playerBar()?.querySelector("#volume-slider");
+				if (!slider) return p.setVolume(vol);
+				slider.value = vol;
+				slider.dispatchEvent(new CustomEvent("value-change", { bubbles: true, composed: true }));
+				slider.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
 				return;
 			}
 			case "radio":
