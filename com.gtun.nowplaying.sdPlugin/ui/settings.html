@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Now Playing Radio</title>
+<style>
+	:root { --bg: #2d2d2d; --field: #3d3d3d; --line: #444; --text: #d8d8d8; --muted: #9a9a9a; --accent: #0a84ff; --ok: #30c060; --danger: #e5484d; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; background: var(--bg); color: var(--text); }
+	body { padding: 8px 12px 16px 0; font: 9pt "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; -webkit-user-select: none; user-select: none; }
+	.row { display: flex; align-items: center; min-height: 32px; gap: 8px; }
+	.row > label { flex: 0 0 96px; text-align: right; color: var(--muted); }
+	.row > .val { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+	input { font: inherit; color: var(--text); background: var(--field); border: 1px solid transparent; border-radius: 3px; height: 24px; padding: 0 6px; width: 72px; }
+	input:focus { outline: none; border-color: var(--accent); }
+	.unit { color: var(--muted); }
+	.note { margin: 2px 0 6px 104px; color: var(--muted); line-height: 1.45; }
+	.ok { color: var(--ok); }
+	.bad { color: var(--danger); }
+	hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0 8px 104px; }
+	ul { margin: 0; padding: 0; list-style: none; }
+	li { margin: 2px 0; }
+</style>
+</head>
+<body>
+	<div class="row">
+		<label>Connected</label>
+		<div class="val"><ul id="players"><li class="note" style="margin:0">Checking…</li></ul></div>
+	</div>
+
+	<hr />
+
+	<div class="row">
+		<label for="volumeStep">Volume step</label>
+		<div class="val"><input id="volumeStep" type="number" min="1" max="20" step="1" /><span class="unit">% per click</span></div>
+	</div>
+	<div class="row">
+		<label for="holdMs">Hold for radio</label>
+		<div class="val"><input id="holdMs" type="number" min="250" max="3000" step="50" /><span class="unit">ms (dial press)</span></div>
+	</div>
+
+	<hr />
+	<div class="note">
+		Press or tap: play / pause. Turn: volume. Hold the dial or the screen: Spotify <b>song radio</b> or YouTube Music <b>Start mix</b> for the current song.
+		Shows whichever app started playing most recently.
+	</div>
+	<div class="note">
+		Spotify needs the Spicetify bridge (<code>streamdeck-bridge.js</code>); YouTube Music needs the browser extension. See the project README.
+	</div>
+
+<script>
+	const DEFAULTS = { volumeStep: 2, holdMs: 600 };
+	let ws, uuid, settings = {};
+	const send = (event, payload) => ws && ws.readyState === 1 && ws.send(JSON.stringify({ event, context: uuid, payload }));
+	const NAMES = { spotify: "Spotify", ytmusic: "YouTube Music" };
+
+	function render() {
+		for (const k of Object.keys(DEFAULTS)) {
+			const el = document.getElementById(k);
+			if (document.activeElement !== el) el.value = settings[k] ?? DEFAULTS[k];
+		}
+	}
+	for (const k of Object.keys(DEFAULTS)) {
+		document.getElementById(k).addEventListener("change", (e) => {
+			const n = Number(e.target.value);
+			if (Number.isFinite(n) && n > 0) settings[k] = n; else delete settings[k];
+			send("setSettings", settings);
+			render();
+		});
+	}
+
+	function showStatus(m) {
+		const ul = document.getElementById("players");
+		ul.textContent = "";
+		const add = (text, cls) => { const li = document.createElement("li"); li.textContent = text; if (cls) li.className = cls; ul.appendChild(li); };
+		for (const src of ["spotify", "ytmusic"]) {
+			const ps = m.players.filter((p) => p.source === src);
+			if (!ps.length) { add(`${NAMES[src]}: not connected`, "bad"); continue; }
+			for (const p of ps) add(`${NAMES[src]}: ${p.isPlaying ? "playing" : "paused"}${p.title ? " – " + p.title : ""}${m.active === src ? "  (shown)" : ""}`, "ok");
+		}
+	}
+
+	window.connectElgatoStreamDeckSocket = function (port, inUuid, registerEvent, info, actionInfo) {
+		uuid = inUuid;
+		settings = JSON.parse(actionInfo).payload.settings || {};
+		render();
+		ws = new WebSocket("ws://127.0.0.1:" + port);
+		ws.onopen = () => {
+			ws.send(JSON.stringify({ event: registerEvent, uuid }));
+			setInterval(() => send("sendToPlugin", { cmd: "status" }), 2000);
+		};
+		ws.onmessage = (e) => {
+			const m = JSON.parse(e.data);
+			if (m.event === "didReceiveSettings") { settings = m.payload.settings || {}; render(); }
+			else if (m.event === "sendToPropertyInspector" && m.payload.cmd === "status") showStatus(m.payload);
+		};
+	};
+</script>
+</body>
+</html>

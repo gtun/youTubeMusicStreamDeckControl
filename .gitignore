@@ -1,0 +1,6 @@
+node_modules/
+dist/
+com.gtun.nowplaying.sdPlugin/bin/
+com.gtun.nowplaying.sdPlugin/logs/
+*.streamDeckPlugin
+CLAUDE.md

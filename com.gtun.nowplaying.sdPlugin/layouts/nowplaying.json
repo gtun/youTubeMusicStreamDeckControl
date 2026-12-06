@@ -1,0 +1,16 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+	"id": "com.gtun.nowplaying.layout",
+	"items": [
+		{ "key": "art", "type": "pixmap", "rect": [6, 6, 46, 46], "zOrder": 0 },
+		{ "key": "badge", "type": "pixmap", "rect": [40, 40, 14, 14], "zOrder": 1 },
+		{ "key": "song", "type": "text", "rect": [60, 6, 136, 22], "font": { "size": 16, "weight": 700 }, "alignment": "left", "color": "#ffffff", "text-overflow": "ellipsis", "zOrder": 0 },
+		{ "key": "artist", "type": "text", "rect": [60, 29, 136, 20], "font": { "size": 14, "weight": 400 }, "alignment": "left", "color": "#ffffff", "text-overflow": "ellipsis", "zOrder": 0 },
+		{ "key": "elapsed", "type": "text", "rect": [4, 57, 50, 22], "font": { "size": 15, "weight": 500 }, "alignment": "left", "color": "#ffffff", "zOrder": 0 },
+		{ "key": "shuffle", "type": "pixmap", "rect": [58, 56, 24, 24], "zOrder": 0 },
+		{ "key": "play", "type": "pixmap", "rect": [88, 56, 24, 24], "zOrder": 0 },
+		{ "key": "repeat", "type": "pixmap", "rect": [118, 56, 24, 24], "zOrder": 0 },
+		{ "key": "duration", "type": "text", "rect": [146, 57, 50, 22], "font": { "size": 15, "weight": 500 }, "alignment": "right", "color": "#ffffff", "zOrder": 0 },
+		{ "key": "bar", "type": "bar", "rect": [10, 86, 180, 6], "subtype": 0, "border_w": 0, "bar_bg_c": "#5e5e5e", "bar_fill_c": "#ffffff", "range": { "min": 0, "max": 1000 }, "value": 0, "zOrder": 0 }
+	]
+}

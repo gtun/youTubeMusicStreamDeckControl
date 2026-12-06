@@ -1,0 +1,57 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "Now Playing Radio",
+	"Version": "1.0.0.0",
+	"Author": "gtun",
+	"Description": "One Stream Deck + dial for Spotify and YouTube Music. Shows whichever app played most recently: art, title, artist, time, shuffle, play/pause, repeat and progress. Press or tap to play/pause, turn for volume, hold for Spotify's song radio or YouTube Music's Start mix. Needs the Spicetify bridge in Spotify and the browser extension for YouTube Music.",
+	"UUID": "com.gtun.nowplaying",
+	"Category": "Now Playing Radio",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"Icon": "imgs/plugin/marketplace",
+	"CodePath": "bin/plugin.js",
+	"PropertyInspectorPath": "ui/settings.html",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		},
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"Actions": [
+		{
+			"Name": "Now Playing",
+			"UUID": "com.gtun.nowplaying.dial",
+			"Icon": "imgs/actions/dial/icon",
+			"Tooltip": "Spotify or YouTube Music, whichever played last. Press/tap: play/pause. Turn: volume. Hold: song radio / Start mix.",
+			"Controllers": [
+				"Encoder"
+			],
+			"Encoder": {
+				"Icon": "imgs/actions/dial/dial",
+				"layout": "layouts/nowplaying.json",
+				"StackColor": "#1A6B3C",
+				"TriggerDescription": {
+					"Rotate": "Volume",
+					"Push": "Play / pause (hold: song radio / mix)",
+					"Touch": "Play / pause (hold: song radio / mix)",
+					"LongTouch": "Song radio / Start mix"
+				}
+			},
+			"States": [
+				{
+					"Image": "imgs/actions/dial/key"
+				}
+			]
+		}
+	]
+}
