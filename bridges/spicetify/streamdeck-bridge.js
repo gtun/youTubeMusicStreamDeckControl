@@ -1,7 +1,8 @@
 // @ts-check
 // NAME: Stream Deck Bridge
 // AUTHOR: gtun
-// DESCRIPTION: Connects Spotify to the "Now Playing Radio" Stream Deck plugin (ws://127.0.0.1:47911):
+// DESCRIPTION: Connects Spotify to the "Now Playing Radio" Stream Deck plugin (ws://127.0.0.1, port 47911
+//              or a fallback):
 //              reports what's playing, and takes play/pause, volume and "Go to song radio" commands.
 
 (function streamDeckBridge() {
@@ -11,8 +12,11 @@
 		return;
 	}
 
-	const VERSION = "1.0.0";
-	const URL = "ws://127.0.0.1:47911";
+	const VERSION = "1.1.0";
+	// The plugin listens on the first free one of these (same list as PORTS in src/server.ts).
+	const PORTS = [47911, 37911, 27911, 17911];
+	let portIdx = 0; // the port to try next; stays on the one that last worked
+	let tried = 0; // failed ports in a row; a full round of them waits retryMs
 	const REPEAT = ["off", "all", "one"];
 	/** @type {WebSocket | null} */
 	let ws = null;
@@ -90,13 +94,16 @@
 	function connect() {
 		let sock;
 		try {
-			sock = new WebSocket(URL);
+			sock = new WebSocket(`ws://127.0.0.1:${PORTS[portIdx]}`);
 		} catch {
 			setTimeout(connect, retryMs);
 			return;
 		}
 		ws = sock;
+		let opened = false;
 		sock.onopen = () => {
+			opened = true;
+			tried = 0;
 			retryMs = 1000;
 			sock.send(JSON.stringify({ type: "hello", source: "spotify", version: VERSION }));
 			push();
@@ -120,6 +127,15 @@
 		};
 		sock.onclose = () => {
 			if (ws === sock) ws = null;
+			if (opened) {
+				// Lost the plugin (e.g. it restarted): try the same port again first.
+				setTimeout(connect, retryMs);
+				return;
+			}
+			// Nothing on this port: try the next one right away, and wait only after a full round.
+			portIdx = (portIdx + 1) % PORTS.length;
+			if (++tried < PORTS.length) return void setTimeout(connect, 0);
+			tried = 0;
 			setTimeout(connect, retryMs);
 			retryMs = Math.min(retryMs * 2, 10000);
 		};

@@ -21,13 +21,13 @@ Which app is shown: anything playing beats anything paused; between two playing 
 
 ```
 Spotify desktop ──(Spicetify extension: bridges/spicetify)──┐
-                                                            ├─ ws://127.0.0.1:47911 ─ Stream Deck plugin ─ dial
+                                                            ├─ ws://127.0.0.1:<port> ─ Stream Deck plugin ─ dial
 YouTube Music ──(Chrome extension: bridges/chrome-extension)┘
 ```
 
 Each app gets a small bridge that runs *inside* it, reports what's playing, and carries out commands. That's what makes song radio possible: Spotify's public Web API has no song radio, but inside the Spotify app the bridge can call the same internal endpoint the right-click menu uses (`inspiredby-mix/v2/seed_to_playlist`) with the app's own login. There's no Spotify developer app or OAuth. For YouTube Music's Start mix, the bridge presses the real **Start mix** item in the song's ⋮ menu (found by its `RDAMVM<videoId>` mix link, so any UI language works), and falls back to loading the mix URL if the menu isn't there.
 
-The plugin's server only listens on 127.0.0.1 (port 47911) and refuses browser connections from any site other than the extension and Spotify. If another program already uses that port, the plugin logs an error and the bridges can't connect.
+The plugin's server only listens on 127.0.0.1 and refuses browser connections from any site other than the extension and Spotify. It uses the first free port of **47911, 37911, 27911, 17911**, and the bridges try each in turn. There are several because another program can hold one. In particular, WSL's mirrored networking reserves a block of about 4096 ports that moves each time WSL starts, and Windows apps can't use it. If none is free, the plugin logs an error and keeps retrying every 5 seconds.
 
 ## Install from a release (no build tools)
 

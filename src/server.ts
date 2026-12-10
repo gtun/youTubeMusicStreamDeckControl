@@ -4,7 +4,13 @@
 import { WebSocketServer, type WebSocket } from "ws";
 import { PlayerHub, sanitizeState, type BridgeMessage, type Command, type Source } from "./hub.js";
 
-export const DEFAULT_PORT = 47911;
+/**
+ * Ports to try, in order. Several, far apart, because with WSL's mirrored networking Windows can't
+ * use a ~4096-port block that WSL picks when it starts, and that block can land on any one of them.
+ * The bridges and scripts/cli.mjs try the same list; keep them in sync.
+ */
+export const PORTS = [47911, 37911, 27911, 17911];
+export const DEFAULT_PORT = PORTS[0];
 
 /** Origins allowed to connect: the Chrome extension, and Spotify's desktop UI (xpui.app.spotify.com, where Spicetify runs). */
 export function originAllowed(origin: string | undefined): boolean {
@@ -40,9 +46,15 @@ export class BridgeServer {
 		return new Promise((resolve, reject) => {
 			const wss = new WebSocketServer({ host: "127.0.0.1", port, maxPayload: 64 * 1024 });
 			this.#wss = wss;
-			wss.once("error", reject);
+			const failed = (e: Error) => {
+				// Free this attempt so listen() can be called again, on this port or another.
+				if (this.#wss === wss) this.#wss = undefined;
+				wss.close();
+				reject(e);
+			};
+			wss.once("error", failed);
 			wss.on("listening", () => {
-				wss.off("error", reject);
+				wss.off("error", failed);
 				wss.on("error", (e) => this.log(`server error: ${e.message}`));
 				const addr = wss.address();
 				resolve(typeof addr === "object" && addr ? addr.port : port);
@@ -57,6 +69,19 @@ export class BridgeServer {
 				this.#accept(ws, !origin);
 			});
 		});
+	}
+
+	/** Listen on the first port in `ports` that's free. Rejects with every port's error if none is. */
+	async listenAny(ports: readonly number[] = PORTS): Promise<number> {
+		const errors: string[] = [];
+		for (const port of ports) {
+			try {
+				return await this.listen(port);
+			} catch (e) {
+				errors.push(`${port}: ${(e as Error)?.message ?? e}`);
+			}
+		}
+		throw new Error(errors.join("; "));
 	}
 
 	close(): Promise<void> {

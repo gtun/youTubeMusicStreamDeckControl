@@ -1,6 +1,6 @@
 // One WebSocket to the Stream Deck plugin per YouTube Music tab/window.
-const WS_URL = "ws://127.0.0.1:47911";
-const PROBE_URL = "http://127.0.0.1:47911/";
+// The plugin listens on the first free one of these (same list as PORTS in src/server.ts).
+const PORTS = [47911, 37911, 27911, 17911];
 const VERSION = chrome.runtime.getManifest().version;
 
 // After the extension is installed, updated or reloaded, the copies running in already-open
@@ -22,13 +22,25 @@ chrome.runtime.onInstalled.addListener(async () => {
  * Is the plugin listening? Checked with a quiet fetch first, because a refused WebSocket is always
  * logged as an extension error (and fills chrome://extensions) when Stream Deck isn't running.
  */
-async function pluginUp() {
+async function pluginUp(port) {
 	try {
-		await fetch(PROBE_URL, { mode: "no-cors", cache: "no-store" });
+		await fetch(`http://127.0.0.1:${port}/`, { mode: "no-cors", cache: "no-store" });
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+// Index into PORTS where the next search starts: the port that last worked, so reconnects try it first.
+let startIdx = 0;
+
+/** The first port, from startIdx on, where something is listening; or -1. */
+async function findPlugin() {
+	for (let k = 0; k < PORTS.length; k++) {
+		const i = (startIdx + k) % PORTS.length;
+		if (await pluginUp(PORTS[i])) return i;
+	}
+	return -1;
 }
 
 chrome.runtime.onConnect.addListener((port) => {
@@ -47,11 +59,15 @@ chrome.runtime.onConnect.addListener((port) => {
 
 	async function open() {
 		if (closed) return;
-		if (!(await pluginUp())) return retry();
+		const idx = await findPlugin();
+		if (idx < 0) return retry();
 		if (closed) return;
-		const sock = new WebSocket(WS_URL);
+		const sock = new WebSocket(`ws://127.0.0.1:${PORTS[idx]}`);
 		ws = sock;
+		let opened = false;
 		sock.onopen = () => {
+			opened = true;
+			startIdx = idx;
 			retryMs = 1000;
 			sock.send(JSON.stringify({ type: "hello", source: "ytmusic", version: VERSION }));
 			if (lastState) sock.send(JSON.stringify({ type: "state", state: lastState }));
@@ -64,6 +80,8 @@ chrome.runtime.onConnect.addListener((port) => {
 		};
 		sock.onclose = () => {
 			if (ws === sock) ws = null;
+			// Something answered on this port but wasn't the plugin: search from the next one.
+			if (!opened) startIdx = (idx + 1) % PORTS.length;
 			retry();
 		};
 		sock.onerror = () => {};

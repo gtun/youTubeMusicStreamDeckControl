@@ -289,3 +289,17 @@ test("shuffle/repeat use each app's accent color when on, gray when off", () => 
 	assert.match(svg(repeatIcon("ytmusic", "off")), /#b3b3b3/);
 	assert.match(svg(shuffleIcon("ytmusic", false)), /#b3b3b3/);
 });
+
+test("bridge server: listenAny skips a taken port and can retry after failing", async () => {
+	const holder = new BridgeServer(new PlayerHub());
+	const taken = await holder.listen(0);
+	const server = new BridgeServer(new PlayerHub());
+	await assert.rejects(server.listenAny([taken]), /EADDRINUSE/);
+	const port = await server.listenAny([taken, 0]);
+	assert.notEqual(port, taken);
+	const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+	await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
+	ws.close();
+	await server.close();
+	await holder.close();
+});

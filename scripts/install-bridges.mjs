@@ -40,6 +40,17 @@ const enabled = /streamdeck-bridge\.js/.test(ps(`& '${spicetify}' config extensi
 if (!enabled) console.log(ps(`& '${spicetify}' config extensions streamdeck-bridge.js`));
 // "spicetify apply" restarts Spotify, so only do it when something changed.
 if (changed || !enabled) {
-	console.log(ps(`& '${spicetify}' apply`));
+	try {
+		console.log(ps(`& '${spicetify}' apply`));
+	} catch (e) {
+		// Remove the copy so the next run sees a change and applies again, instead of "already up to date".
+		fs.rmSync(target, { force: true });
+		const out = `${e.stdout ?? ""}${e.stderr ?? ""}`.replace(/\x1b\[[0-9;]*m/g, "").trim();
+		console.error(out || String(e));
+		console.error(
+			"\nspicetify apply failed. If Spotify updated itself, run `spicetify backup apply` in PowerShell, then run this again.",
+		);
+		process.exit(1);
+	}
 	console.log("Spotify bridge updated; Spotify restarted.");
 } else console.log("Spotify bridge already up to date; Spotify left alone.");
