@@ -79,6 +79,8 @@ After updating (`npm run install-bridges`), click the reload arrow on the extens
 
 Casting YouTube Music to a Google Cast speaker works: the dial follows the speaker's play state and time.
 
+While casting, the extension also keeps the Windows media card (Win+A) and the keyboard's media keys working. Without it, Chrome drops both on the first track skip, because YouTube Music unloads its local player and Chrome has nothing left to attach them to. The extension plays one second of pure silence, then pauses it, to give Chrome something to hold on to; it's removed when casting ends. If Spotify is playing on the PC, it keeps the media keys.
+
 ### Spotify (Spicetify)
 
 Spicetify doesn't work with the **Microsoft Store** build of Spotify, so it must be the spotify.com build:
@@ -111,12 +113,15 @@ node scripts/cli.mjs volume 30 [--player <id>]
 
 The CLI talks to the running plugin like the dial does. Without `--player` it targets whichever app the dial is showing. It only works from local programs; web pages are refused.
 
+`scripts/media-session-log.js` helps when the media card or media keys misbehave: paste it into the DevTools console of YouTube Music, reproduce the problem, then run `ytmLog.save()` to download a log of the player, the media session and each media key press.
+
 `src/hub.ts` picks the active player, `src/server.ts` is the bridge WebSocket server, `src/render.ts` draws the touch strip (`layouts/nowplaying.json`), and `src/action.ts` handles the dial.
 
 ## Known limits
 
 - Both bridges rely on app internals (Spotify's private radio endpoint and Spicetify's `Platform.PlayerAPI`, YouTube Music's player API and in-app navigation). An app update can break them; the dial then shows "Couldn't start radio/mix" and the Stream Deck alert.
 - YouTube Music volume uses the app's own slider numbers (what YouTube Music shows), not the player's internal level.
+- While casting YouTube Music, the Windows media card always shows the play icon, even when the speaker is playing. Its button still plays and pauses the speaker.
 - Podcasts/episodes on Spotify have no song radio.
 
 ## License

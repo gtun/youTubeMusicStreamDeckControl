@@ -168,6 +168,98 @@
 		}
 	}
 
+	// --- Keep the Windows media card and media keys while casting ---
+	// Chrome ties them to a media element that has something loaded. On a track skip while casting,
+	// YouTube Music empties its local <video> and loads nothing, so Chrome drops them. Stand in with a
+	// second of pure silence, played then paused: Chrome ignores muted audio, and audio that keeps
+	// playing takes the media keys from other apps. YouTube Music still sets the title, artwork and buttons.
+	let standIn = null;
+
+	/** 10 s of digital silence (8 kHz, 8-bit mono WAV, where silence is 128). */
+	function silentWav() {
+		const n = 80000;
+		const d = new DataView(new ArrayBuffer(44 + n));
+		const text = (at, s) => [...s].forEach((c, i) => d.setUint8(at + i, c.charCodeAt(0)));
+		text(0, "RIFF");
+		d.setUint32(4, 36 + n, true);
+		text(8, "WAVEfmt ");
+		d.setUint32(16, 16, true);
+		d.setUint16(20, 1, true); // PCM
+		d.setUint16(22, 1, true); // mono
+		d.setUint32(24, 8000, true);
+		d.setUint32(28, 8000, true);
+		d.setUint16(32, 1, true);
+		d.setUint16(34, 8, true);
+		text(36, "data");
+		d.setUint32(40, n, true);
+		new Uint8Array(d.buffer, 44).fill(128);
+		return new Blob([d.buffer], { type: "audio/wav" });
+	}
+
+	function removeStandIn() {
+		if (!standIn) return;
+		const { el, url } = standIn;
+		standIn = null;
+		el.pause();
+		el.removeAttribute("src");
+		el.load();
+		URL.revokeObjectURL(url);
+	}
+
+	function updateStandIn() {
+		const v = video();
+		const needed = isCasting(playerBar()) && !!v && !v.hasAttribute("src") && !!navigator.mediaSession?.metadata?.title;
+		if (!needed) return removeStandIn();
+		if (standIn) return;
+		const url = URL.createObjectURL(silentWav());
+		const el = new Audio(url);
+		const mine = (standIn = { el, url });
+		// Pause from a media event, not a timer: Chrome slows timers down when the window is hidden.
+		el.addEventListener("timeupdate", () => el.currentTime >= 1 && el.pause());
+		el.play().catch(() => {
+			if (standIn === mine) removeStandIn(); // autoplay refused; the next update tries again
+		});
+	}
+
+	// While casting, the audio Chrome can see is paused but YouTube Music declares "playing". Chrome then
+	// turns the Play/Pause key into "pause" and drops it, because nothing it knows of is playing. So
+	// declare "paused" while casting: every press arrives as "play", and we press YouTube Music's own
+	// button, which toggles the speaker. (The Windows card shows a play icon the whole time.)
+	const session = navigator.mediaSession;
+	const nativeState = Object.getOwnPropertyDescriptor(MediaSession.prototype, "playbackState");
+	let pageState = session.playbackState; // what YouTube Music last declared
+
+	function syncPlaybackState() {
+		const state = isCasting(playerBar()) ? "paused" : pageState;
+		if (nativeState.get.call(session) !== state) nativeState.set.call(session, state);
+	}
+
+	function setActionHandler(action, fn) {
+		const toggles = fn && (action === "play" || action === "pause");
+		const handler = (details) => {
+			const btn = isCasting(playerBar()) && playerBar().querySelector("#play-pause-button");
+			if (btn) press(btn);
+			else fn(details);
+		};
+		MediaSession.prototype.setActionHandler.call(session, action, toggles ? handler : fn);
+	}
+
+	Object.defineProperty(session, "playbackState", {
+		configurable: true,
+		get: () => pageState,
+		set(state) {
+			pageState = state;
+			syncPlaybackState();
+		},
+	});
+	session.setActionHandler = setActionHandler;
+
+	function restoreSession() {
+		delete session.playbackState;
+		delete session.setActionHandler;
+		nativeState.set.call(session, pageState);
+	}
+
 	const onMessage = async (e) => {
 		if (e.source !== window || e.data?.__ytmsd !== "down" || e.data.type !== "command") return;
 		const msg = e.data;
@@ -180,19 +272,29 @@
 		setTimeout(push, 150);
 	};
 	const onMedia = (e) => e.target instanceof HTMLMediaElement && setTimeout(push, 50);
+	const onLoadChange = (e) => e.target === video() && updateStandIn();
+	const LOAD_EVENTS = ["emptied", "loadstart"];
 	const MEDIA_EVENTS = ["play", "pause", "seeked", "volumechange", "loadedmetadata", "ended"];
 
 	window.addEventListener("message", onMessage);
 	// Push on changes, and every second so the plugin's clock stays honest.
 	for (const ev of MEDIA_EVENTS) document.addEventListener(ev, onMedia, true);
-	const timer = setInterval(push, 1000);
+	for (const ev of LOAD_EVENTS) document.addEventListener(ev, onLoadChange, true);
+	const timer = setInterval(() => {
+		push();
+		updateStandIn();
+		syncPlaybackState();
+	}, 1000);
 	push();
 
 	window.__ytmsdBridge = {
 		stop() {
 			window.removeEventListener("message", onMessage);
 			for (const ev of MEDIA_EVENTS) document.removeEventListener(ev, onMedia, true);
+			for (const ev of LOAD_EVENTS) document.removeEventListener(ev, onLoadChange, true);
 			clearInterval(timer);
+			removeStandIn();
+			restoreSession();
 		},
 	};
 })();
